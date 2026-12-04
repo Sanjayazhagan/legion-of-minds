@@ -115,6 +115,35 @@ Set these environment variables on the host (as secrets where the host has them)
 
 Health check: `GET /health`. Serve it behind https (the host's TLS); tokens are bearer tokens.
 
+### Test server on InstaBox with deploy-instabox.ps1
+
+For testing with friends, an InstaBox free machine (4 CPUs, 8 GB) works well.
+It pauses after 30 idle minutes, and the first request to its URL wakes it
+(a few seconds), so it is a test server, not the real one.
+
+```powershell
+cd backend
+.\deploy-instabox.ps1            # asks for the ibssh_... SSH user name
+.\deploy-instabox.ps1 -Binary C:\path\bag-server   # skip the build on the box
+```
+
+It packs the server source, uploads it with `backend\deploy\instabox.sh`
+over SSH port 2222, and that script installs Postgres, builds the server,
+runs it as the systemd service `legion-server`, puts nginx on port 8080 to
+serve the launch page (`site/`) and pass `/v1`, `/admin` and `/health` to the
+server (on 127.0.0.1:9080), and publishes port 8080 with `instabox-port`. On
+that host the page shows an "Online server is up" box with the `setx
+BAG_SERVER` line for players; on GitHub Pages the box stays hidden. It prints the public URL (like
+`https://8080-<id>.instabox.tech`) and, the first time, an ADMIN_KEY. Google
+and Discord keys in `backend\deploy.env` are copied into
+`/opt/legion/server.env`; add `<URL>/v1/auth/google/callback` (or `discord`) as
+a redirect URL. Re-running upgrades the server and keeps the database and keys.
+The SSH user name is the machine's only password: it is never saved, so
+rotate it in the dashboard if it leaks. Point the game at the server with
+`setx BAG_SERVER <URL>`, or set the repository variable BAG_SERVER for releases.
+The server must be built from the same branch as the game friends play, or
+they get "update required".
+
 ## API
 
 All bodies are JSON. Publishing, matchmaking and raids need the header `x-sim-version: <godcore::sim::SIM_VERSION>` (bag-client sends it); a game on different battle rules gets 409 `update_required`. Bases published under older rules are skipped by matchmaking until their owner publishes again, and replays carry the `sim_version` they were fought under. Errors are `{"error": code, "message": text}`, e.g. `unauthorized`, `invalid` (422, failed a check), `no_opponent`, `raid_closed`, `not_enough_gold`.

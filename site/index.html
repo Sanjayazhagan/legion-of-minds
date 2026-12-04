@@ -248,6 +248,19 @@ section.sec { padding-block: clamp(80px, 11vw, 140px); }
 .specs th, .specs td { text-align: left; vertical-align: top; padding: 13px 0; border-bottom: 2px solid rgba(11,13,20,.18); }
 .specs th { font: 700 12px/1.6 var(--mono); letter-spacing: .12em; text-transform: uppercase; width: 34%; padding-right: 16px; }
 .specs code { font: 600 13px var(--mono); }
+.ver { margin-top: 14px; font: 600 13px/1.5 var(--mono); opacity: .75; }
+.ver a { color: inherit; }
+.online { margin-top: 28px; display: grid; gap: 12px; min-width: 0; }
+.close .wrap > div { min-width: 0; }
+.online > * { min-width: 0; }
+.online[hidden] { display: none; }
+.online .status { color: var(--text); }
+.online .status i { background: #3ddc84; box-shadow: none; animation: none; }
+.online p { margin: 0; }
+.cmd { display: flex; gap: 8px; align-items: stretch; max-width: 100%; }
+.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 12px 14px; background: var(--night); color: var(--gold-hot); font: 600 13px/1.4 var(--mono); }
+.cmd button { padding: 0 16px; border: 0; background: var(--night); color: var(--text); font: 700 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+.cmd button:hover { color: var(--gold-hot); }
 
 footer { background: var(--ink); }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-block: 26px calc(26px + env(safe-area-inset-bottom, 0px)); font: 500 13px/1.6 var(--mono); color: var(--muted); }
@@ -308,9 +321,9 @@ footer a { color: var(--text); }
       <div class="hero-copy">
         <span class="status" data-in style="--d:0"><i></i>Early access · Free on Windows</span>
         <h1 data-in style="--d:1"><span class="l">Legion</span><span class="l out">of</span><span class="l gold">Minds</span></h1>
-        <p class="lede" data-in style="--d:2">A strategy game where every troop is a small AI. <b>You don't control them in battle. You coach them.</b> Recruit, train on your own PC, then send them to raid.</p>
+        <p class="lede" data-in style="--d:2"><b>You don't control your troops. You train their brains.</b> Every troop is a small AI that learns on your own PC. Recruit them, train them, then send them to raid.</p>
         <div class="actions" data-in style="--d:3">
-          <a class="btn go" href="https://github.com/Sanjayazhagan/legion-of-minds/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg>Download for Windows</a>
+          <a class="btn go" href="https://github.com/Sanjayazhagan/legion-of-minds/releases/download/v0.1.2/LegionOfMinds-0.1.2-setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg>Download for Windows</a>
           <a class="btn" href="#loop">See how it plays</a>
         </div>
         <div class="stats" data-in style="--d:4">
@@ -441,8 +454,14 @@ footer a { color: var(--text); }
         <h2>Train them.<span>Then let go.</span></h2>
         <p class="intro">The installer puts the game in your user folder, so it never asks for admin rights. Saves stay in <code>%APPDATA%\legion-of-minds</code> through updates.</p>
         <div class="actions">
-          <a class="btn go" href="https://github.com/Sanjayazhagan/legion-of-minds/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg>Download for Windows</a>
+          <a class="btn go" href="https://github.com/Sanjayazhagan/legion-of-minds/releases/download/v0.1.2/LegionOfMinds-0.1.2-setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg>Download for Windows</a>
           <a class="btn ghost" href="https://github.com/Sanjayazhagan/legion-of-minds">View the source</a>
+        </div>
+        <p class="ver">Version 0.1.2 · 9 MB installer · <a href="https://github.com/Sanjayazhagan/legion-of-minds/releases">All releases</a></p>
+        <div class="online" id="online" hidden>
+          <span class="status"><i></i><span id="online-state">Online server is up</span></span>
+          <p>To raid friends online, open Command Prompt once, paste this, then start the game:</p>
+          <div class="cmd"><code id="online-cmd">setx BAG_SERVER https://example</code><button type="button" id="online-copy">Copy</button></div>
         </div>
       </div>
       <table class="specs">
@@ -463,6 +482,24 @@ footer a { color: var(--text); }
   </div>
 </footer>
 
+<script>
+(function () {
+  // Served next to the game server (InstaBox test box): show how to point the
+  // game here. On GitHub Pages /health doesn't exist, so this stays hidden.
+  var box = document.getElementById('online');
+  if (!box || !window.fetch || location.protocol === 'file:') return;
+  fetch('/health', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    if (!j || !j.ok) return;
+    var cmd = 'setx BAG_SERVER ' + location.origin;
+    document.getElementById('online-cmd').textContent = cmd;
+    document.getElementById('online-copy').addEventListener('click', function () {
+      var b = this;
+      try { navigator.clipboard.writeText(cmd).then(function () { b.textContent = 'Copied'; }); } catch (e) {}
+    });
+    box.hidden = false;
+  }).catch(function () {});
+})();
+</script>
 <script>
 (function () {
   var root = document.documentElement;
