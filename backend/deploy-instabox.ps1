@@ -15,8 +15,9 @@ $ErrorActionPreference = "Stop"
 # Test server on an InstaBox machine (free plan: pauses after 30 idle
 # minutes, and a request to its URL wakes it). Uploads the server source (or
 # -Binary) and backend\deploy\instabox.sh, which installs Postgres, builds,
-# runs the server as a systemd service on port 8080 and publishes that port
-# as a public HTTPS URL. Sign-in keys from backend\deploy.env go along.
+# runs the server as a systemd service and publishes port 8080 as a public
+# HTTPS URL, where nginx serves the launch page (site/) and passes /v1, /admin
+# and /health to the server. Sign-in keys from backend\deploy.env go along.
 $Backend = $PSScriptRoot
 $Root = Split-Path -Parent $Backend
 $Archive = Join-Path $Backend "instabox-src.tar.gz"
@@ -62,6 +63,18 @@ if ($LASTEXITCODE -ne 0) { Write-Host "Upload failed (scp exit $LASTEXITCODE)." 
 if ($Binary) {
     $name = Split-Path -Leaf $Binary
     if ($name -ne "bag-server") { ssh -p $SshPort @SshOpts $Target "mv -f /tmp/$name /tmp/bag-server" }
+}
+# The launch page (site/), served by nginx on the same URL.
+$SiteDir = Join-Path $Root "site"
+$SiteArchive = Join-Path $Backend "instabox-site.tar.gz"
+if (Test-Path (Join-Path $SiteDir "index.html")) {
+    if (Test-Path $SiteArchive) { Remove-Item -Force $SiteArchive }
+    tar -czf $SiteArchive -C $Root site
+    if ($LASTEXITCODE -eq 0) {
+        scp -P $SshPort @SshOpts $SiteArchive "${Target}:/tmp/legion-site.tar.gz"
+        if ($LASTEXITCODE -ne 0) { Write-Host "Launch page upload failed; the server still deploys." -ForegroundColor Yellow }
+    }
+    Remove-Item -Force $SiteArchive -ErrorAction SilentlyContinue
 }
 $KeysArg = ""
 if (Test-Path $DeployEnv) {

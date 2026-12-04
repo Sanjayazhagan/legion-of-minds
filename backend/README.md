@@ -129,8 +129,11 @@ cd backend
 
 It packs the server source, uploads it with `backend\deploy\instabox.sh`
 over SSH port 2222, and that script installs Postgres, builds the server,
-runs it as the systemd service `legion-server` on port 8080 and publishes the
-port with `instabox-port`. It prints the public URL (like
+runs it as the systemd service `legion-server`, puts nginx on port 8080 to
+serve the launch page (`site/`) and pass `/v1`, `/admin` and `/health` to the
+server (on 127.0.0.1:9080), and publishes port 8080 with `instabox-port`. On
+that host the page shows an "Online server is up" box with the `setx
+BAG_SERVER` line for players; on GitHub Pages the box stays hidden. It prints the public URL (like
 `https://8080-<id>.instabox.tech`) and, the first time, an ADMIN_KEY. Google
 and Discord keys in `backend\deploy.env` are copied into
 `/opt/legion/server.env`; add `<URL>/v1/auth/google/callback` (or `discord`) as

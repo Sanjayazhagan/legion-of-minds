@@ -73,6 +73,51 @@ if [ -n "$OAUTH" ] && [ -f "$OAUTH" ]; then
   rm -f "$OAUTH"
 fi
 
+# Launch page: with /tmp/legion-site.tar.gz (the repo's site/ folder), nginx
+# answers on the published port, serves the page, and passes /v1, /admin and
+# /health to the game server, which moves to 127.0.0.1:$APP_PORT.
+SITE_TGZ=/tmp/legion-site.tar.gz
+APP_PORT=9080
+if [ -f "$SITE_TGZ" ] || [ -f /etc/nginx/sites-enabled/legion ]; then
+  $SUDO sed -i "s|^BIND_ADDR=.*|BIND_ADDR=127.0.0.1:$APP_PORT|" "$ENV"
+  WITH_NGINX=1
+fi
+if [ -f "$SITE_TGZ" ]; then
+  command -v nginx >/dev/null || { $SUDO env DEBIAN_FRONTEND=noninteractive apt-get update -qq; $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx >/dev/null; }
+  $SUDO rm -rf /var/www/legion.new; $SUDO mkdir -p /var/www/legion.new
+  $SUDO tar -xzf "$SITE_TGZ" -C /var/www/legion.new --strip-components=1
+  $SUDO rm -rf /var/www/legion.old; [ -d /var/www/legion ] && $SUDO mv /var/www/legion /var/www/legion.old
+  $SUDO mv /var/www/legion.new /var/www/legion
+  rm -f "$SITE_TGZ"
+  $SUDO tee /etc/nginx/sites-available/legion >/dev/null <<EOT
+server {
+    listen $PORT default_server;
+    root /var/www/legion;
+    index index.html;
+    client_max_body_size 48m;
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+    location ~ ^/(v1/|admin|health) {
+        proxy_pass http://127.0.0.1:$APP_PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        # Keep the InstaBox proxy's header as is: the server reads the client
+        # address from its last entry (TRUST_PROXY).
+        proxy_set_header X-Forwarded-For \$http_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        proxy_request_buffering off;
+    }
+    location /media/ { expires 7d; }
+    location / { try_files \$uri \$uri/ =404; }
+}
+EOT
+  $SUDO rm -f /etc/nginx/sites-enabled/default
+  $SUDO ln -sf /etc/nginx/sites-available/legion /etc/nginx/sites-enabled/legion
+  $SUDO nginx -t
+fi
+
 if pidof systemd >/dev/null 2>&1 || [ -d /run/systemd/system ]; then
   $SUDO tee /etc/systemd/system/$SERVICE.service >/dev/null <<EOT
 [Unit]
@@ -95,7 +140,12 @@ else
   pkill -f "$APP/bag-server" || true
   ( set -a; . "$ENV"; set +a; nohup "$APP/bag-server" >"$APP/server.log" 2>&1 & )
 fi
+if [ -n "${WITH_NGINX:-}" ]; then
+  $SUDO systemctl enable nginx >/dev/null 2>&1 || true
+  $SUDO systemctl restart nginx 2>/dev/null || $SUDO nginx -s reload 2>/dev/null || $SUDO nginx
+fi
 sleep 3
 curl -fsS "http://127.0.0.1:$PORT/health" && echo "  <- local health OK"
+[ -n "${WITH_NGINX:-}" ] && curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" && echo "  <- launch page OK"
 [ -n "$URL" ] && { curl -fsS "$URL/health" && echo "  <- public health OK"; curl -fsS "$URL/v1/auth/providers"; echo; }
 echo "PUBLIC_URL=$URL"
